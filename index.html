@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Snake & Insects Game</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: 'Comic Sans MS', cursive, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            color: white;
+        }
+
+        .game-container {
+            text-align: center;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+        }
+
+        h1 {
+            font-size: 3em;
+            margin-bottom: 10px;
+            text-shadow: 2px 2px 4px rgba(0, 0, 0, 0.5);
+        }
+
+        .info-panel {
+            display: flex;
+            justify-content: space-around;
+            margin-bottom: 20px;
+            font-size: 1.3em;
+            font-weight: bold;
+        }
+
+        .score, .length, .level {
+            background: rgba(255, 255, 255, 0.2);
+            padding: 10px 20px;
+            border-radius: 10px;
+        }
+
+        .high-score {
+            background: rgba(255, 215, 0, 0.3);
+            padding: 10px 20px;
+            border-radius: 10px;
+        }
+
+        canvas {
+            border: 5px solid #fff;
+            border-radius: 10px;
+            background: #f0f8ff;
+            box-shadow: 0 4px 20px rgba(0, 0, 0, 0.4);
+        }
+
+        .controls {
+            margin-top: 20px;
+            font-size: 1.1em;
+        }
+
+        .game-over {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            background: rgba(0, 0, 0, 0.9);
+            padding: 40px;
+            border-radius: 20px;
+            text-align: center;
+            visibility: hidden;
+            pointer-events: none;
+            opacity: 0;
+            transform: translate(-50%, -50%) scale(0.8);
+            transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s 0.4s;
+            z-index: 10;
+        }
+
+        .game-over.show {
+            visibility: visible;
+            pointer-events: auto;
+            opacity: 1;
+            transform: translate(-50%, -50%) scale(1);
+            transition: opacity 0.4s ease, transform 0.4s ease, visibility 0s 0s;
+        }
+
+        .restart-btn {
+            background: #4CAF50;
+            color: white;
+            border: none;
+            padding: 15px 30px;
+            font-size: 1.2em;
+            border-radius: 10px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-family: 'Comic Sans MS', cursive;
+            transition: background 0.2s, transform 0.2s;
+        }
+
+        .restart-btn:hover {
+            background: #45a049;
+            transform: scale(1.05);
+        }
+
+        .instructions {
+            margin-top: 15px;
+            font-size: 0.9em;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 15px;
+            border-radius: 10px;
+        }
+
+        .new-high-score-banner {
+            color: #FFD700;
+            font-size: 1.4em;
+            font-weight: bold;
+            margin: 10px 0;
+            text-shadow: 0 0 10px rgba(255, 215, 0, 0.5);
+        }
+
+        .high-score-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin: 10px 0;
+            font-size: 0.95em;
+        }
+
+        .high-score-table th,
+        .high-score-table td {
+            padding: 6px 12px;
+            text-align: center;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+        }
+
+        .high-score-table th {
+            color: #FFD700;
+        }
+
+        .high-score-table .highlight-row {
+            color: #FFD700;
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div class="game-container">
+        <h1>Snake & Insects</h1>
+
+        <div class="info-panel">
+            <div class="score">Score: <span id="score">0</span></div>
+            <div class="length">Length: <span id="length">3</span></div>
+            <div class="level">Level: <span id="level">1</span></div>
+            <div class="high-score">Best: <span id="highScore">...</span></div>
+        </div>
+
+        <canvas id="gameCanvas" width="600" height="600"></canvas>
+
+        <div class="controls">
+            Use Arrow Keys to move
+        </div>
+
+        <div class="instructions">
+            <strong>How to Play:</strong><br>
+            Eat insects to grow bigger and score points!<br>
+            Hit obstacles and you'll shrink!<br>
+            Don't hit yourself or the walls - game over!<br>
+            Every 5 growth = new level (faster + more obstacles)
+        </div>
+    </div>
+
+    <div class="game-over" id="gameOver">
+        <h2>Game Over!</h2>
+        <p style="font-size: 1.5em; margin: 20px 0;">Final Score: <span id="finalScore">0</span></p>
+        <div id="newHighScoreBanner" class="new-high-score-banner" style="display:none;">
+            New High Score!
+        </div>
+        <div id="highScoreTable"></div>
+        <button class="restart-btn" onclick="restartGame()">Play Again!</button>
+    </div>
+
+    <!-- Firebase SDK -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore-compat.js"></script>
+
+    <script>
+        // =============================================
+        // FIREBASE CONFIG - Replace with your own!
+        // =============================================
+        const firebaseConfig = {
+            apiKey: "AIzaSyCqKVEubLyW3F91CEJFS5U1VmYBeFRiKdo",
+            authDomain: "snake-game-24cb1.firebaseapp.com",
+            projectId: "snake-game-24cb1",
+            storageBucket: "snake-game-24cb1.firebasestorage.app",
+            messagingSenderId: "22770942307",
+            appId: "1:22770942307:web:500ccafa0c3f0a9bfa1356",
+            measurementId: "G-VN8Y7SK92Y"
+        };
+
+        let db = null;
+        let cachedHighScores = [];
+        let firebaseReady = false;
+
+        function initFirebase() {
+            try {
+                // Skip if config has placeholder values
+                if (firebaseConfig.apiKey === 'YOUR_API_KEY' || !firebaseConfig.projectId || firebaseConfig.projectId === 'YOUR_PROJECT_ID') {
+                    console.log('Firebase not configured. High scores will not be saved.');
+                    document.getElementById('highScore').textContent = '0';
+                    return;
+                }
+                firebase.initializeApp(firebaseConfig);
+                db = firebase.firestore();
+                firebaseReady = true;
+                loadHighScores();
+            } catch (e) {
+                console.warn('Firebase init failed, high scores disabled:', e);
+                document.getElementById('highScore').textContent = '0';
+            }
+        }
+
+        function withTimeout(promise, ms) {
+            return Promise.race([
+                promise,
+                new Promise((_, reject) => setTimeout(() => reject(new Error('Timeout')), ms))
+            ]);
+        }
+
+        async function loadHighScores() {
+            if (!firebaseReady) return [];
+            try {
+                const snapshot = await withTimeout(
+                    db.collection('highScores').orderBy('score', 'desc').limit(5).get(),
+                    5000
+                );
+                cachedHighScores = snapshot.docs.map(doc => doc.data());
+                document.getElementById('highScore').textContent = getTopScore();
+                return cachedHighScores;
+            } catch (e) {
+                console.warn('Failed to load high scores:', e);
+                return [];
+            }
+        }
+
+        async function saveHighScore(newScore, snakeLength) {
+            if (!firebaseReady) return cachedHighScores;
+            try {
+                await withTimeout(
+                    db.collection('highScores').add({
+                        score: newScore,
+                        length: snakeLength,
+                        date: new Date().toLocaleDateString(),
+                        timestamp: firebase.firestore.FieldValue.serverTimestamp()
+                    }),
+                    5000
+                );
+                return await loadHighScores();
+            } catch (e) {
+                console.warn('Failed to save high score:', e);
+                return cachedHighScores;
+            }
+        }
+
+        function isNewHighScore(currentScore) {
+            if (currentScore <= 0) return false;
+            if (cachedHighScores.length < 5) return true;
+            return currentScore > cachedHighScores[cachedHighScores.length - 1].score;
+        }
+
+        function getTopScore() {
+            return cachedHighScores.length > 0 ? cachedHighScores[0].score : 0;
+        }
+
+        // =============================================
+        // GAME ENGINE
+        // =============================================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const gridSize = 30;
+        const tileCount = canvas.width / gridSize;
+
+        // Snake state
+        let snake = [
+            {x: 10, y: 10},
+            {x: 9, y: 10},
+            {x: 8, y: 10}
+        ];
+        let previousSnakePositions = [];
+
+        let dx = 1;
+        let dy = 0;
+        let score = 0;
+
+        // Timing
+        const INITIAL_SPEED = 150;
+        let gameSpeed = INITIAL_SPEED;
+        let gameRunning = false;
+        let lastTimestamp = 0;
+        let accumulator = 0;
+        let animTime = 0;
+
+        // Insects (food)
+        let insects = [];
+        const maxInsects = 3;
+
+        // Obstacles
+        let obstacles = [];
+        const INITIAL_OBSTACLES = 8;
+
+        // Particles
+        let particles = [];
+
+        // Screen shake
+        let screenShake = 0;
+        let shakeIntensity = 0;
+
+        // Difficulty popup
+        let difficultyPopup = null;
+
+        // Progressive difficulty
+        const INITIAL_SNAKE_LENGTH = 3;
+        const MILESTONE_INTERVAL = 5;
+        const SPEED_DECREASE_PER_LEVEL = 10;
+        const MIN_GAME_SPEED = 60;
+        const OBSTACLES_PER_LEVEL = 2;
+        let currentDifficultyLevel = 0;
+
+        // Death animation
+        let dyingState = false;
+        let deathAnimProgress = 0;
+        let deathAnimLastTime = 0;
+
+        // =============================================
+        // INITIALIZATION
+        // =============================================
+        function init() {
+            generateInsects();
+            generateObstacles();
+            previousSnakePositions = snake.map(s => ({x: s.x, y: s.y}));
+            gameRunning = true;
+            lastTimestamp = 0;
+            accumulator = 0;
+            requestAnimationFrame(gameLoopRAF);
+        }
+
+        // =============================================
+        // MAIN GAME LOOP (requestAnimationFrame)
+        // =============================================
+        function gameLoopRAF(timestamp) {
+            if (!gameRunning) return;
+
+            if (lastTimestamp === 0) lastTimestamp = timestamp;
+            const delta = Math.min(timestamp - lastTimestamp, 100);
+            lastTimestamp = timestamp;
+
+            accumulator += delta;
+            animTime += delta;
+
+            while (accumulator >= gameSpeed) {
+                savePreviousPositions();
+                update();
+                if (!gameRunning) return;
+                accumulator -= gameSpeed;
+            }
+
+            const animProgress = accumulator / gameSpeed;
+
+            // Update effects
+            updateParticles(delta);
+            updateEffects(delta);
+            if (screenShake > 0) screenShake = Math.max(0, screenShake - delta);
+
+            draw(animProgress);
+
+            requestAnimationFrame(gameLoopRAF);
+        }
+
+        function savePreviousPositions() {
+            previousSnakePositions = snake.map(s => ({x: s.x, y: s.y}));
+        }
+
+        function lerpPosition(prev, curr, t) {
+            return {
+                x: (prev.x + (curr.x - prev.x) * t) * gridSize,
+                y: (prev.y + (curr.y - prev.y) * t) * gridSize
+            };
+        }
+
+        // =============================================
+        // FOOD GENERATION
+        // =============================================
+        function generateInsects() {
+            insects = [];
+            for (let i = 0; i < maxInsects; i++) {
+                addInsect();
+            }
+        }
+
+        function addInsect() {
+            let newInsect;
+            do {
+                newInsect = {
+                    x: Math.floor(Math.random() * tileCount),
+                    y: Math.floor(Math.random() * tileCount),
+                    type: Math.random() > 0.5 ? 'bug' : 'fly'
+                };
+            } while (isPositionOccupied(newInsect.x, newInsect.y));
+            insects.push(newInsect);
+        }
+
+        // =============================================
+        // OBSTACLE GENERATION
+        // =============================================
+        function generateObstacles() {
+            obstacles = [];
+            for (let i = 0; i < INITIAL_OBSTACLES; i++) {
+                let newObstacle;
+                do {
+                    newObstacle = {
+                        x: Math.floor(Math.random() * tileCount),
+                        y: Math.floor(Math.random() * tileCount),
+                        opacity: 1
+                    };
+                } while (isPositionOccupied(newObstacle.x, newObstacle.y) ||
+                         (newObstacle.x >= 8 && newObstacle.x <= 12 && newObstacle.y >= 8 && newObstacle.y <= 12));
+                obstacles.push(newObstacle);
+            }
+        }
+
+        function addNewObstacles(count) {
+            for (let i = 0; i < count; i++) {
+                let newObstacle;
+                let attempts = 0;
+                do {
+                    newObstacle = {
+                        x: Math.floor(Math.random() * tileCount),
+                        y: Math.floor(Math.random() * tileCount),
+                        opacity: 0,
+                        fadeIn: true
+                    };
+                    attempts++;
+                } while (
+                    (isPositionOccupied(newObstacle.x, newObstacle.y) ||
+                     isNearSnakeHead(newObstacle.x, newObstacle.y, 3)) &&
+                    attempts < 100
+                );
+                if (attempts < 100) {
+                    obstacles.push(newObstacle);
+                }
+            }
+        }
+
+        function isNearSnakeHead(x, y, radius) {
+            const head = snake[0];
+            return Math.abs(head.x - x) <= radius && Math.abs(head.y - y) <= radius;
+        }
+
+        function isPositionOccupied(x, y) {
+            if (snake.some(segment => segment.x === x && segment.y === y)) return true;
+            if (insects.some(insect => insect.x === x && insect.y === y)) return true;
+            if (obstacles.some(obstacle => obstacle.x === x && obstacle.y === y)) return true;
+            return false;
+        }
+
+        // =============================================
+        // PARTICLE SYSTEM
+        // =============================================
+        function spawnParticles(x, y, color, count, spread) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x: x,
+                    y: y,
+                    vx: (Math.random() - 0.5) * spread,
+                    vy: (Math.random() - 0.5) * spread,
+                    life: 1.0,
+                    maxLife: 400 + Math.random() * 300,
+                    color: color,
+                    size: 2 + Math.random() * 3
+                });
+            }
+        }
+
+        function updateParticles(deltaMs) {
+            particles = particles.filter(p => {
+                p.life -= deltaMs / p.maxLife;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vy += 0.03;
+                return p.life > 0;
+            });
+        }
+
+        function drawParticles() {
+            particles.forEach(p => {
+                ctx.globalAlpha = Math.max(0, p.life);
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        // =============================================
+        // EFFECTS
+        // =============================================
+        function updateEffects(delta) {
+            // Obstacle fade-in
+            obstacles.forEach(obs => {
+                if (obs.fadeIn && obs.opacity < 1) {
+                    obs.opacity = Math.min(1, obs.opacity + delta / 500);
+                    if (obs.opacity >= 1) obs.fadeIn = false;
+                }
+            });
+
+            // Difficulty popup decay
+            if (difficultyPopup && difficultyPopup.life > 0) {
+                difficultyPopup.life -= delta / difficultyPopup.maxLife;
+            }
+        }
+
+        // =============================================
+        // PROGRESSIVE DIFFICULTY
+        // =============================================
+        function checkDifficultyMilestone() {
+            const expectedLevel = Math.floor((snake.length - INITIAL_SNAKE_LENGTH) / MILESTONE_INTERVAL);
+
+            if (expectedLevel > currentDifficultyLevel) {
+                currentDifficultyLevel = expectedLevel;
+
+                // Increase speed
+                gameSpeed = Math.max(MIN_GAME_SPEED, INITIAL_SPEED - (currentDifficultyLevel * SPEED_DECREASE_PER_LEVEL));
+
+                // Add new obstacles
+                addNewObstacles(OBSTACLES_PER_LEVEL);
+
+                // Visual feedback
+                triggerDifficultyUpEffect();
+
+                // Update level display
+                document.getElementById('level').textContent = currentDifficultyLevel + 1;
+            }
+        }
+
+        function triggerDifficultyUpEffect() {
+            spawnParticles(canvas.width / 2, canvas.height / 2, '#FFD700', 25, 5);
+            spawnParticles(canvas.width / 2, canvas.height / 2, '#FF6600', 15, 4);
+
+            screenShake = 200;
+            shakeIntensity = 3;
+
+            difficultyPopup = {
+                text: 'Level ' + (currentDifficultyLevel + 1) + '!',
+                life: 1.0,
+                maxLife: 1500
+            };
+        }
+
+        // =============================================
+        // UPDATE GAME STATE
+        // =============================================
+        function update() {
+            const head = {x: snake[0].x + dx, y: snake[0].y + dy};
+
+            // Check wall collision
+            if (head.x < 0 || head.x >= tileCount || head.y < 0 || head.y >= tileCount) {
+                endGame();
+                return;
+            }
+
+            // Check self collision
+            if (snake.some(segment => segment.x === head.x && segment.y === head.y)) {
+                endGame();
+                return;
+            }
+
+            snake.unshift(head);
+
+            // Check insect collision
+            let ateInsect = false;
+            insects = insects.filter(insect => {
+                if (insect.x === head.x && insect.y === head.y) {
+                    score += 10;
+                    ateInsect = true;
+                    // Particle burst
+                    spawnParticles(
+                        head.x * gridSize + gridSize / 2,
+                        head.y * gridSize + gridSize / 2,
+                        '#FFD700', 12, 4
+                    );
+                    return false;
+                }
+                return true;
+            });
+
+            if (ateInsect) {
+                addInsect();
+                checkDifficultyMilestone();
+            } else {
+                snake.pop();
+            }
+
+            // Check obstacle collision
+            const hitObstacle = obstacles.some(obstacle =>
+                obstacle.x === head.x && obstacle.y === head.y
+            );
+
+            if (hitObstacle) {
+                if (snake.length > 3) {
+                    snake.pop();
+                    snake.pop();
+                    score = Math.max(0, score - 5);
+                }
+                // Red sparks
+                spawnParticles(
+                    head.x * gridSize + gridSize / 2,
+                    head.y * gridSize + gridSize / 2,
+                    '#FF4444', 8, 3
+                );
+                screenShake = 300;
+                shakeIntensity = 6;
+            }
+
+            updateScoreDisplay();
+        }
+
+        // =============================================
+        // DRAWING
+        // =============================================
+        function draw(animProgress) {
+            ctx.save();
+
+            // Screen shake
+            if (screenShake > 0) {
+                const shakeFactor = screenShake / 300;
+                const shakeX = (Math.random() - 0.5) * shakeIntensity * shakeFactor;
+                const shakeY = (Math.random() - 0.5) * shakeIntensity * shakeFactor;
+                ctx.translate(shakeX, shakeY);
+            }
+
+            // Clear canvas
+            ctx.fillStyle = '#f0f8ff';
+            ctx.fillRect(-5, -5, canvas.width + 10, canvas.height + 10);
+
+            // Draw grid
+            ctx.strokeStyle = '#e0e0e0';
+            ctx.lineWidth = 0.5;
+            for (let i = 0; i <= tileCount; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * gridSize, 0);
+                ctx.lineTo(i * gridSize, canvas.height);
+                ctx.stroke();
+                ctx.beginPath();
+                ctx.moveTo(0, i * gridSize);
+                ctx.lineTo(canvas.width, i * gridSize);
+                ctx.stroke();
+            }
+
+            // Draw obstacles
+            obstacles.forEach(obstacle => {
+                const opacity = obstacle.opacity !== undefined ? obstacle.opacity : 1;
+                ctx.globalAlpha = opacity;
+                ctx.fillStyle = '#8B4513';
+                ctx.fillRect(obstacle.x * gridSize + 2, obstacle.y * gridSize + 2, gridSize - 4, gridSize - 4);
+                ctx.strokeStyle = '#654321';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(obstacle.x * gridSize + 2, obstacle.y * gridSize + 2, gridSize - 4, gridSize - 4);
+                ctx.fillStyle = '#A0522D';
+                ctx.fillRect(obstacle.x * gridSize + 6, obstacle.y * gridSize + 6, 6, 6);
+                ctx.fillRect(obstacle.x * gridSize + 16, obstacle.y * gridSize + 10, 5, 5);
+                ctx.globalAlpha = 1.0;
+            });
+
+            // Draw insects with pulse/bob
+            insects.forEach((insect, idx) => {
+                const x = insect.x * gridSize;
+                const y = insect.y * gridSize;
+                const pulse = 1 + 0.1 * Math.sin(animTime * 0.005 + idx * 1.5);
+                const bobY = Math.sin(animTime * 0.003 + idx * 2) * 2;
+
+                ctx.save();
+                ctx.translate(x + gridSize / 2, y + gridSize / 2 + bobY);
+                ctx.scale(pulse, pulse);
+                ctx.translate(-(x + gridSize / 2), -(y + gridSize / 2));
+
+                if (insect.type === 'bug') {
+                    ctx.fillStyle = '#ff0000';
+                    ctx.beginPath();
+                    ctx.arc(x + gridSize/2, y + gridSize/2, 10, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = '#000';
+                    ctx.fillRect(x + gridSize/2 - 1, y + 5, 2, 20);
+                    ctx.beginPath();
+                    ctx.arc(x + gridSize/2 - 4, y + gridSize/2 - 3, 2, 0, Math.PI * 2);
+                    ctx.arc(x + gridSize/2 + 4, y + gridSize/2 - 3, 2, 0, Math.PI * 2);
+                    ctx.arc(x + gridSize/2 - 4, y + gridSize/2 + 4, 2, 0, Math.PI * 2);
+                    ctx.arc(x + gridSize/2 + 4, y + gridSize/2 + 4, 2, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = '#000';
+                    ctx.beginPath();
+                    ctx.arc(x + gridSize/2, y + gridSize/2, 8, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = 'rgba(200, 200, 255, 0.6)';
+                    ctx.beginPath();
+                    ctx.ellipse(x + gridSize/2 - 8, y + gridSize/2 - 5, 6, 3, -Math.PI/4, 0, Math.PI * 2);
+                    ctx.ellipse(x + gridSize/2 + 8, y + gridSize/2 - 5, 6, 3, Math.PI/4, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+            });
+
+            // Draw snake with interpolation and body wave
+            snake.forEach((segment, index) => {
+                const prev = previousSnakePositions[index] || segment;
+                const pos = lerpPosition(prev, segment, animProgress);
+
+                if (index === 0) {
+                    // Head
+                    ctx.fillStyle = '#00aa00';
+                    ctx.fillRect(pos.x + 2, pos.y + 2, gridSize - 4, gridSize - 4);
+                    drawSnakeEyes(pos.x, pos.y);
+                } else {
+                    // Body wave
+                    let waveX = 0, waveY = 0;
+                    if (index > 0 && index < snake.length) {
+                        const prevSeg = snake[index - 1];
+                        const segDirX = prevSeg.x - segment.x;
+                        const segDirY = prevSeg.y - segment.y;
+                        const waveOffset = Math.sin(animTime * 0.004 + index * 0.5) * 2;
+                        waveX = -segDirY * waveOffset;
+                        waveY = segDirX * waveOffset;
+                    }
+
+                    const gradient = ctx.createLinearGradient(
+                        pos.x, pos.y,
+                        pos.x + gridSize, pos.y + gridSize
+                    );
+                    gradient.addColorStop(0, '#00dd00');
+                    gradient.addColorStop(1, '#00aa00');
+                    ctx.fillStyle = gradient;
+                    ctx.fillRect(
+                        pos.x + 3 + waveX,
+                        pos.y + 3 + waveY,
+                        gridSize - 6, gridSize - 6
+                    );
+                }
+            });
+
+            // Draw particles
+            drawParticles();
+
+            // Draw difficulty popup
+            drawDifficultyPopup();
+
+            ctx.restore();
+        }
+
+        function drawSnakeEyes(px, py) {
+            let eye1x, eye1y, eye2x, eye2y;
+            if (dx === 1) {
+                eye1x = px + 20; eye1y = py + 8;
+                eye2x = px + 20; eye2y = py + 20;
+            } else if (dx === -1) {
+                eye1x = px + 8; eye1y = py + 8;
+                eye2x = px + 8; eye2y = py + 20;
+            } else if (dy === -1) {
+                eye1x = px + 8; eye1y = py + 8;
+                eye2x = px + 20; eye2y = py + 8;
+            } else {
+                eye1x = px + 8; eye1y = py + 20;
+                eye2x = px + 20; eye2y = py + 20;
+            }
+            // Eye whites
+            ctx.fillStyle = '#ffff00';
+            ctx.beginPath();
+            ctx.arc(eye1x, eye1y, 3, 0, Math.PI * 2);
+            ctx.arc(eye2x, eye2y, 3, 0, Math.PI * 2);
+            ctx.fill();
+            // Pupils
+            ctx.fillStyle = '#000';
+            ctx.beginPath();
+            ctx.arc(eye1x + dx * 1.5, eye1y + dy * 1.5, 1.5, 0, Math.PI * 2);
+            ctx.arc(eye2x + dx * 1.5, eye2y + dy * 1.5, 1.5, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        function drawDifficultyPopup() {
+            if (!difficultyPopup || difficultyPopup.life <= 0) return;
+
+            const alpha = Math.max(0, difficultyPopup.life);
+            const scale = 1 + (1 - difficultyPopup.life) * 0.3;
+            const y = canvas.height / 2 - 30 - (1 - difficultyPopup.life) * 40;
+
+            ctx.save();
+            ctx.globalAlpha = alpha;
+            ctx.font = 'bold ' + Math.floor(28 * scale) + "px 'Comic Sans MS', cursive";
+            ctx.fillStyle = '#FFD700';
+            ctx.strokeStyle = '#000';
+            ctx.lineWidth = 3;
+            ctx.textAlign = 'center';
+            ctx.strokeText(difficultyPopup.text, canvas.width / 2, y);
+            ctx.fillText(difficultyPopup.text, canvas.width / 2, y);
+            ctx.restore();
+        }
+
+        // =============================================
+        // SCORE DISPLAY
+        // =============================================
+        function updateScoreDisplay() {
+            document.getElementById('score').textContent = score;
+            document.getElementById('length').textContent = snake.length;
+            const topScore = getTopScore();
+            document.getElementById('highScore').textContent = Math.max(topScore, score);
+        }
+
+        // =============================================
+        // GAME OVER
+        // =============================================
+        function endGame() {
+            gameRunning = false;
+            dyingState = true;
+            deathAnimProgress = 0;
+            deathAnimLastTime = 0;
+            // Spawn death particles at snake head
+            spawnParticles(
+                snake[0].x * gridSize + gridSize / 2,
+                snake[0].y * gridSize + gridSize / 2,
+                '#FF0000', 15, 5
+            );
+            requestAnimationFrame(deathAnimation);
+        }
+
+        function deathAnimation(timestamp) {
+            if (!dyingState) return; // cancelled by restart
+            if (deathAnimLastTime === 0) deathAnimLastTime = timestamp;
+            const delta = timestamp - deathAnimLastTime;
+            deathAnimLastTime = timestamp;
+
+            deathAnimProgress = Math.min(1, deathAnimProgress + delta / 600);
+
+            // Draw the last game frame
+            draw(1.0);
+
+            // Dark overlay
+            ctx.fillStyle = 'rgba(0, 0, 0, ' + (deathAnimProgress * 0.7) + ')';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Flash snake head red
+            const headPos = snake[0];
+            ctx.fillStyle = 'rgba(255, 0, 0, ' + ((1 - deathAnimProgress) * 0.8) + ')';
+            ctx.fillRect(headPos.x * gridSize, headPos.y * gridSize, gridSize, gridSize);
+
+            // Update and draw particles during death
+            updateParticles(delta);
+            drawParticles();
+
+            if (deathAnimProgress < 1) {
+                requestAnimationFrame(deathAnimation);
+            } else {
+                dyingState = false;
+                showGameOverModal();
+            }
+        }
+
+        function showGameOverModal() {
+            const finalScore = score;
+            const finalLength = snake.length;
+
+            document.getElementById('finalScore').textContent = finalScore;
+            document.getElementById('newHighScoreBanner').style.display =
+                isNewHighScore(finalScore) ? 'block' : 'none';
+
+            // Show cached high scores immediately
+            renderHighScoreTable(cachedHighScores, finalScore, finalLength);
+
+            // Show modal immediately - don't wait for Firebase
+            document.getElementById('gameOver').classList.add('show');
+
+            // Save and refresh high scores in background
+            saveHighScore(finalScore, finalLength).then(scores => {
+                renderHighScoreTable(scores, finalScore, finalLength);
+                document.getElementById('newHighScoreBanner').style.display =
+                    isNewHighScore(finalScore) ? 'block' : 'none';
+            });
+        }
+
+        function renderHighScoreTable(scores, currentScore, currentLength) {
+            if (scores.length > 0) {
+                let tableHTML = '<table class="high-score-table">';
+                tableHTML += '<tr><th>#</th><th>Score</th><th>Length</th><th>Date</th></tr>';
+                scores.forEach((s, i) => {
+                    const isCurrentGame = (s.score === currentScore && s.length === currentLength);
+                    tableHTML += '<tr class="' + (isCurrentGame ? 'highlight-row' : '') + '">';
+                    tableHTML += '<td>' + (i + 1) + '</td>';
+                    tableHTML += '<td>' + s.score + '</td>';
+                    tableHTML += '<td>' + s.length + '</td>';
+                    tableHTML += '<td>' + (s.date || '-') + '</td>';
+                    tableHTML += '</tr>';
+                });
+                tableHTML += '</table>';
+                document.getElementById('highScoreTable').innerHTML = tableHTML;
+            } else {
+                document.getElementById('highScoreTable').innerHTML = '';
+            }
+        }
+
+        // =============================================
+        // RESTART
+        // =============================================
+        function restartGame() {
+            dyingState = false; // cancel any in-progress death animation
+            document.getElementById('gameOver').classList.remove('show');
+            snake = [
+                {x: 10, y: 10},
+                {x: 9, y: 10},
+                {x: 8, y: 10}
+            ];
+            previousSnakePositions = snake.map(s => ({x: s.x, y: s.y}));
+            dx = 1;
+            dy = 0;
+            score = 0;
+            gameSpeed = INITIAL_SPEED;
+            currentDifficultyLevel = 0;
+            particles = [];
+            screenShake = 0;
+            difficultyPopup = null;
+            document.getElementById('level').textContent = '1';
+            updateScoreDisplay();
+            generateInsects();
+            generateObstacles();
+            gameRunning = true;
+            lastTimestamp = 0;
+            accumulator = 0;
+            requestAnimationFrame(gameLoopRAF);
+        }
+
+        // =============================================
+        // KEYBOARD CONTROLS
+        // =============================================
+        document.addEventListener('keydown', (e) => {
+            switch(e.key) {
+                case 'ArrowUp':
+                    if (dy === 0) { dx = 0; dy = -1; }
+                    e.preventDefault();
+                    break;
+                case 'ArrowDown':
+                    if (dy === 0) { dx = 0; dy = 1; }
+                    e.preventDefault();
+                    break;
+                case 'ArrowLeft':
+                    if (dx === 0) { dx = -1; dy = 0; }
+                    e.preventDefault();
+                    break;
+                case 'ArrowRight':
+                    if (dx === 0) { dx = 1; dy = 0; }
+                    e.preventDefault();
+                    break;
+            }
+        });
+
+        // =============================================
+        // START
+        // =============================================
+        initFirebase();
+        init();
+    </script>
+</body>
+</html>
